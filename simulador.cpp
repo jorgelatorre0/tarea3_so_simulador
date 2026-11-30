@@ -96,3 +96,111 @@ static long long total_accesos = 0;
 static double frag_max = 0;
 static double frag_suma = 0;
 static int frag_mediciones = 0;
+
+//Utilidades
+
+//Nombre del mecanismo para mostrarlo en pantalla
+static const char *nombre_mecanismo(){
+    if(mecanismo == Contigua)
+      return "contigua";
+    if(mecanismo == Enlazada)
+      return "enlazada";
+    return "indexada";
+}
+
+//Cuantos bloques de tamaño "por_bloque" se necesitan para guardar "total" (redondeando hacia arriba)
+static long long necesarios(long long total, long long por_bloque){
+    return (total + por_bloque - 1) / por_bloque;
+}
+
+//Escribe los bloques de una lista separados por "separador". Si son muchos, muestra solo los primeros
+static void imprimir_lista(vector<int> &lista, const char *separador){
+    int n = lista.size();
+    for(int i = 0; i < n && i < max_bloques_mostrados; i++){
+        if(i > 0)
+          cout << separador;
+        cout << lista[i];
+    }
+    if(n > max_bloques_mostrados)
+      cout << separador << "... (" << n << " bloques en total)";
+}
+
+//Dibuja el mapa del disco, solo si el disco es pequeño: . libre, # dato, I bloque índice
+static void imprimir_mapa(){
+    if(num_bloques > max_mapa)
+      return;
+    cout << "  Mapa del disco (. libre, # dato, I indice):" << endl;
+    for(int b = 0; b < num_bloques; b++){
+        if(b % bloques_por_fila == 0)
+          cout << "  ";
+        char c = '.';
+        if(duenio[b] != ninguno){
+            if(es_indice[b])
+              c = 'I';
+            else
+              c = '#';
+        }
+        cout << c;
+        if((b + 1) % bloques_por_fila == 0 || b == num_bloques - 1)
+          cout << endl;
+    }
+}
+
+//Fragmentación externa
+
+//Recorre el disco buscando huecos (grupos de bloques libres seguidos). Entrega la cantidad de huecos y el tamaño del mayor, y devuelve la fragmentación externa en %: la parte del espacio libre que no cabe en el hueco mayor. Es 0 si todo el espacio libre esta junto
+static double calcular_fragmentacion(int &huecos, int &mayor){
+    huecos = 0;
+    mayor = 0;
+    int actual = 0;
+    for(int b = 0; b < num_bloques; b++){
+        if(duenio[b] == ninguno){
+            if(actual == 0)
+              huecos++;
+            actual++;
+            if(actual > mayor)
+              mayor = actual;
+        }
+        else{
+            actual = 0;
+        }
+    }
+    if(libres == 0)
+      return 0.0;
+    return 100.0 * (libres - mayor) / libres;
+}
+
+//Muestra el estado del disco y anota la fragmentación externa en el registro. Se llama después de cada creación y eliminación
+static void imprimir_estado(){
+    int huecos, mayor;
+    double frag = calcular_fragmentacion(huecos, mayor);
+    frag_suma += frag;
+    frag_mediciones++;
+    if(frag > frag_max)
+      frag_max = frag;
+    int ocupados = num_bloques - libres;
+    cout << fixed << setprecision(1);
+    cout << "  Disco: " << ocupados << "/" << num_bloques << " bloques ocupados (" << 100.0 * ocupados / num_bloques << "%), fragmentación externa: " << frag << "% (huecos: " << huecos << ", hueco mayor: " << mayor << " bloques)" << endl;
+    imprimir_mapa();
+}
+
+//Asignación de bloques
+
+//Marca el bloque b como ocupado por el archivo id
+static void ocupar_bloque(int b, int id, bool indice){
+    duenio[b] = id;
+    es_indice[b] = indice;
+    siguiente[b] = ninguno;
+    libres--;
+}
+
+//Devuelve el siguiente bloque libre desde "cursor" y avanza el cursor. Solo se llama cuando ya se comprobó que quedan bloques libres suficientes
+static int proximo_libre(int &cursor){
+    int b = cursor;
+    while(duenio[b] != ninguno){
+        b++;
+    }
+    cursor = b + 1;
+    return b;
+}
+
