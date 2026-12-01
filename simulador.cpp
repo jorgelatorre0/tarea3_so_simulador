@@ -203,4 +203,80 @@ static int proximo_libre(int &cursor){
     cursor = b + 1;
     return b;
 }
+//Primer ajuste: busca el primer hueco con n bloques libres seguidos. Devuelve donde empieza, o ninguno si no hay ninguno tan grande
+static int buscar_hueco(int n){
+    int inicio = 0;
+    int largo = 0;
+    for(int b = 0; b < num_bloques; b++){
+        if(duenio[b] == ninguno){
+            if(largo == 0)
+              inicio = b;
+            largo++;
+            if(largo == n)
+              return inicio;
+        }
+        else{
+            largo = 0;
+        }
+    }
+    return ninguno;
+}
+
+//Contigua: el archivo ocupa n bloques seguidos. Puede fallar por falta de espacio o porque el espacio libre esta partido en huecos chicos (fragmentación externa)
+static Asignacion asignar_contigua(int id, Archivo &a, long long bytes){
+    long long n = necesarios(bytes, tam_bloque_bytes);
+    if(n > libres)
+      return SinEspacio;
+    int inicio = buscar_hueco((int)n);
+    if(inicio == ninguno)
+      return Fragmentado;
+    for(int i = 0; i < n; i++){
+        ocupar_bloque(inicio + i, id, false);
+        a.bloques.push_back(inicio + i);
+    }
+    return Asignado;
+}
+
+//Enlazada: cada bloque guarda un puntero al siguiente, así que caben menos datos por bloque. Los bloques pueden estar en cualquier parte del disco, por eso no falla por fragmentación
+static Asignacion asignar_enlazada(int id, Archivo &a, long long bytes){
+    long long n = necesarios(bytes, datos_por_bloque_enlazada);
+    if(n > libres)
+      return SinEspacio;
+    int cursor = 0;
+    for(int i = 0; i < n; i++){
+        int b = proximo_libre(cursor);
+        ocupar_bloque(b, id, false);
+        //El bloque anterior guarda el puntero a este
+        if(i > 0)
+          siguiente[a.bloques.back()] = b;
+        a.bloques.push_back(b);
+    }
+    return Asignado;
+}
+
+//Indexada: los bloques índice guardan los punteros a los bloques de datos. Si un bloque índice no alcanza, se encadena con otro (su último puntero apunta al siguiente bloque índice). Se necesitan los bloques de datos mas los bloques índice
+static Asignacion asignar_indexada(int id, Archivo &a, long long bytes){
+    long long datos = necesarios(bytes, tam_bloque_bytes);
+    long long indices = necesarios(datos, datos_por_indice);
+    if(datos + indices > libres)
+      return SinEspacio;
+    int cursor = 0;
+    long long restantes = datos;
+    for(int g = 0; g < indices; g++){
+        int bi = proximo_libre(cursor);
+        ocupar_bloque(bi, id, true);
+        //El bloque índice anterior apunta a este
+        if(g > 0)
+          siguiente[a.indices.back()] = bi;
+        a.indices.push_back(bi);
+        //Los bloques de datos de este índice
+        for(int k = 0; k < datos_por_indice && restantes > 0; k++){
+            int b = proximo_libre(cursor);
+            ocupar_bloque(b, id, false);
+            a.bloques.push_back(b);
+            restantes--;
+        }
+    }
+    return Asignado;
+}
 
