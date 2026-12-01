@@ -280,3 +280,100 @@ static Asignacion asignar_indexada(int id, Archivo &a, long long bytes){
     return Asignado;
 }
 
+//Creación, eliminación y acceso a archivos
+
+//Crea un archivo de tamaño aleatorio dentro del rango. Devuelve false si no se pudo guardar (y entonces la simulación termina)
+static bool crear_archivo(int segundo){
+    if(creados >= max_archivos){
+        cout << "[" << segundo << " s] Se alcanzó el máximo de " << max_archivos << " archivos" << endl;
+        return false;
+    }
+    int tam_kb = tam_min_kb + rand() % (tam_max_kb - tam_min_kb + 1);
+    int id = creados;
+    Archivo &a = archivos[id];
+    a.tam_kb = tam_kb;
+    a.bloques.clear();
+    a.indices.clear();
+    long long bytes = (long long)tam_kb * 1024;
+    Asignacion r;
+    if(mecanismo == Contigua)
+      r = asignar_contigua(id, a, bytes);
+    else if(mecanismo == Enlazada)
+      r = asignar_enlazada(id, a, bytes);
+    else
+      r = asignar_indexada(id, a, bytes);
+    if(r != Asignado){
+        cout << "[" << segundo << " s] No se puede almacenar el archivo " << id << " (" << tam_kb << " KB): ";
+        if(r == SinEspacio)
+          cout << "no hay espacio suficiente en el disco" << endl;
+        else
+          cout << "hay bloques libres suficientes, pero la fragmentación externa impide asignarlos seguidos" << endl;
+        return false;
+    }
+    a.activo = true;
+    creados++;
+    activos++;
+    cout << "[" << segundo << " s] Archivo " << id << " creado: " << tam_kb << " KB, " << a.bloques.size() << " bloques de datos";
+    if(mecanismo == Indexada)
+      cout << " + " << a.indices.size() << " bloques indice";
+    cout << endl;
+    if(mecanismo == Indexada){
+        cout << "  Bloques indice: ";
+        imprimir_lista(a.indices, " ");
+        cout << endl;
+    }
+    cout << "  Bloques de datos: ";
+    if(mecanismo == Enlazada)
+      imprimir_lista(a.bloques, " -> ");
+    else
+      imprimir_lista(a.bloques, " ");
+    cout << endl;
+    return true;
+}
+
+//Elige al azar uno de los archivos que existen (se llama solo si hay al menos uno)
+static int elegir_activo(){
+    int k = rand() % activos;
+    for(int i = 0; i < creados; i++){
+        if(archivos[i].activo){
+            if(k == 0)
+              return i;
+            k--;
+        }
+    }
+    return ninguno;
+}
+
+//Elimina un archivo al azar y libera sus bloques
+static void eliminar_archivo(int segundo){
+    if(activos == 0){
+        cout << "[" << segundo << " s] No hay archivos que eliminar" << endl;
+        return;
+    }
+    int id = elegir_activo();
+    Archivo &a = archivos[id];
+    int liberados = a.bloques.size() + a.indices.size();
+    for(size_t i = 0; i < a.bloques.size(); i++){
+        int b = a.bloques[i];
+        duenio[b] = ninguno;
+        es_indice[b] = false;
+        siguiente[b] = ninguno;
+        libres++;
+    }
+    for(size_t i = 0; i < a.indices.size(); i++){
+        int b = a.indices[i];
+        duenio[b] = ninguno;
+        es_indice[b] = false;
+        siguiente[b] = ninguno;
+        libres++;
+    }
+    //Se suelta la memoria de las listas
+    vector<int>().swap(a.bloques);
+    vector<int>().swap(a.indices);
+    a.activo = false;
+    activos--;
+    eliminados++;
+    cout << "[" << segundo << " s] Archivo " << id << " eliminado (" << a.tam_kb << " KB): se liberan " << liberados << " bloques" << endl;
+}
+
+
