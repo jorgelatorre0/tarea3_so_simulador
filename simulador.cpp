@@ -376,4 +376,78 @@ static void eliminar_archivo(int segundo){
     cout << "[" << segundo << " s] Archivo " << id << " eliminado (" << a.tam_kb << " KB): se liberan " << liberados << " bloques" << endl;
 }
 
+//Simula el acceso a una posición lógica (un byte) de un archivo al azar. Localiza el bloque según el mecanismo y cuenta cuantos bloques hay que leer del disco para llegar a el
+static void acceder_archivo(int segundo){
+    if(activos == 0){
+        cout << "[" << segundo << " s] No hay archivos a los que acceder" << endl;
+        return;
+    }
+    int id = elegir_activo();
+    Archivo &a = archivos[id];
+    long long bytes = (long long)a.tam_kb * 1024;
+    long long pos = (long long)rand() % bytes;
+    long long k;
+    long long accesos;
+    cout << "[" << segundo << " s] Acceso al byte " << pos << " del archivo " << id << " (" << a.tam_kb << " KB), ";
+    if(mecanismo == Contigua){
+        //El directorio tiene el bloque inicial, el bloque buscado se calcula directo: 1 acceso
+        k = pos / tam_bloque_bytes;
+        accesos = 1;
+        cout << "bloque lógico " << k << " -> bloque físico " << a.bloques[k] << endl;
+    }
+    else if(mecanismo == Enlazada){
+        //Hay que recorrer la lista desde el primer bloque, siguiendo un puntero por bloque
+        k = pos / datos_por_bloque_enlazada;
+        accesos = k + 1;
+        cout << "bloque lógico " << k << " -> bloque físico " << a.bloques[k] << " (se recorre la lista desde el bloque " << a.bloques[0] << ")" << endl;
+    }
+    else{
+        //Hay que leer los bloques índice hasta el que apunta al bloque buscado, y después el bloque de datos
+        k = pos / tam_bloque_bytes;
+        long long j = k / datos_por_indice;
+        accesos = (j + 1) + 1;
+        cout << "bloque lógico " << k << " -> bloque físico " << a.bloques[k] << " (apuntado por el bloque indice " << a.indices[j] << ")" << endl;
+    }
+    cout << "  Accesos a disco necesarios: " << accesos << endl;
+    num_accesos++;
+    total_accesos += accesos;
+}
+
+//Estadísticas finales
+
+static void imprimir_estadisticas(int segundo){
+    int ocupados = num_bloques - libres;
+    int huecos, mayor;
+    double frag = calcular_fragmentacion(huecos, mayor);
+    //Espacio que se gasta en punteros o bloques índice, según el mecanismo
+    long long bloques_indice = 0;
+    long long bloques_con_puntero = 0;
+    for(int i = 0; i < creados; i++){
+        if(archivos[i].activo){
+            bloques_indice += archivos[i].indices.size();
+            bloques_con_puntero += archivos[i].bloques.size();
+        }
+    }
+    cout << endl;
+    cout << "===== Estadísticas finales =====" << endl;
+    cout << fixed << setprecision(1);
+    cout << "Mecanismo de asignación: " << nombre_mecanismo() << endl;
+    cout << "Tiempo simulado: " << segundo << " segundos" << endl;
+    cout << "Utilización del disco: " << ocupados << " de " << num_bloques << " bloques ocupados (" << 100.0 * ocupados / num_bloques << "%), " << libres << " libres" << endl;
+    if(mecanismo == Indexada)
+      cout << "  Bloques usados solo como índice: " << bloques_indice << endl;
+    if(mecanismo == Enlazada)
+      cout << "  Bytes usados en punteros: " << bloques_con_puntero * bytes_puntero << " (" << bytes_puntero << " por bloque)" << endl;
+    cout << "Archivos creados: " << creados << endl;
+    cout << "Archivos eliminados: " << eliminados << endl;
+    cout << "Archivos que quedan en el disco: " << activos << endl;
+    cout << "Fragmentación externa final: " << frag << "% (huecos: " << huecos << ", hueco mayor: " << mayor << " bloques)" << endl;
+    if(frag_mediciones > 0)
+      cout << "Fragmentación externa máxima: " << frag_max << "%, promedio: " << frag_suma / frag_mediciones << "%" << endl;
+    if(num_accesos > 0)
+      cout << "Accesos simulados: " << num_accesos << ", promedio de accesos a disco para localizar un bloque: " << (double)total_accesos / num_accesos << endl;
+    else
+      cout << "Accesos simulados: 0 (la simulación terminó antes de los " << inicio_eventos << " segundos)" << endl;
+}
+
 
