@@ -450,4 +450,125 @@ static void imprimir_estadisticas(int segundo){
       cout << "Accesos simulados: 0 (la simulación terminó antes de los " << inicio_eventos << " segundos)" << endl;
 }
 
+//Lectura de los datos de entrada
 
+//Pide por teclado el tamaño del disco, el tamaño de bloque, el mecanismo y el rango de tamaños de archivo. Devuelve false si algún dato no es válido
+static bool leer_datos(){
+    int disco_mb, bloque_kb;
+    string nombre;
+    cout << "Tamaño del disco (MB): ";
+    cin >> disco_mb;
+    cout << "Tamaño de cada bloque (KB): ";
+    cin >> bloque_kb;
+    cout << "Mecanismo de asignación (contigua, enlazada o indexada): ";
+    cin >> nombre;
+    cout << "Tamaño mínimo de los archivos (KB): ";
+    cin >> tam_min_kb;
+    cout << "Tamaño máximo de los archivos (KB): ";
+    cin >> tam_max_kb;
+    //Si algo no era un número, o faltó un dato, la lectura falló
+    if(cin.fail()){
+        cout << "Error: dato de entrada invalido" << endl;
+        return false;
+    }
+    if(disco_mb <= 0 || bloque_kb <= 0){
+        cout << "Error: el tamaño del disco y el del bloque deben ser positivos" << endl;
+        return false;
+    }
+    if(bloque_kb > max_bloque_kb){
+        cout << "Error: el tamaño de bloque no puede ser mayor que " << max_bloque_kb << " KB" << endl;
+        return false;
+    }
+    if(nombre == "contigua")
+      mecanismo = Contigua;
+    else if(nombre == "enlazada")
+      mecanismo = Enlazada;
+    else if(nombre == "indexada")
+      mecanismo = Indexada;
+    else{
+        cout << "Error: mecanismo desconocido: " << nombre << " (debe ser contigua, enlazada o indexada)" << endl;
+        return false;
+    }
+    if(tam_min_kb <= 0 || tam_max_kb < tam_min_kb){
+        cout << "Error: el rango de tamaños debe ser positivo y con minimo <= maximo" << endl;
+        return false;
+    }
+    //Bloques del disco (se calcula con long long para que no se desborde)
+    long long bloques = (long long)disco_mb * 1024 / bloque_kb;
+    if(bloques < 1){
+        cout << "Error: el bloque es mas grande que el disco" << endl;
+        return false;
+    }
+    if(bloques > max_bloques){
+        cout << "Error: el disco tendría " << bloques << " bloques y el maximo es " << max_bloques << ", usa bloques mas grandes o un disco mas chico" << endl;
+        return false;
+    }
+    num_bloques = (int)bloques;
+    tam_bloque_bytes = bloque_kb * 1024;
+    datos_por_bloque_enlazada = tam_bloque_bytes - bytes_puntero;
+    datos_por_indice = tam_bloque_bytes / bytes_puntero - 1;
+    return true;
+}
+
+int main(int argc, char *argv[]){
+    //Se invoca como: ./simulador [ms_por_segundo] [semilla]
+    if(argc > 3){
+        cout << "Uso: " << argv[0] << " [ms_por_segundo] [semilla]" << endl;
+        return 1;
+    }
+    ms_por_segundo = ms_por_segundo_defecto;
+    unsigned int semilla = (unsigned int)time(NULL);
+    if(argc >= 2)
+      ms_por_segundo = atoi(argv[1]);
+    if(argc == 3)
+      semilla = (unsigned int)atoi(argv[2]);
+    if(ms_por_segundo < 0){
+        cout << "Error: ms_por_segundo no puede ser negativo" << endl;
+        return 1;
+    }
+    if(!leer_datos())
+      return 1;
+    srand(semilla);
+
+    //Disco vacío: todos los bloques libres
+    for(int b = 0; b < num_bloques; b++){
+        duenio[b] = ninguno;
+        es_indice[b] = false;
+        siguiente[b] = ninguno;
+    }
+    libres = num_bloques;
+    for(int i = 0; i < max_archivos; i++){
+        archivos[i].activo = false;
+    }
+
+    cout << endl;
+    cout << "Simulación: disco de " << num_bloques << " bloques de " << tam_bloque_bytes / 1024 << " KB, mecanismo " << nombre_mecanismo() << ", archivos de " << tam_min_kb << " a " << tam_max_kb << " KB" << endl;
+    if(mecanismo == Enlazada)
+      cout << "Cada bloque guarda " << datos_por_bloque_enlazada << " bytes de datos y un puntero de " << bytes_puntero << " bytes" << endl;
+    if(mecanismo == Indexada)
+      cout << "Cada bloque índice guarda " << datos_por_indice << " punteros a datos y un puntero al siguiente bloque índice" << endl;
+    cout << "Semilla: " << semilla << endl;
+    cout << endl;
+
+    //Ciclo principal: cada vuelta es un segundo simulado
+    int segundo = 0;
+    while(true){
+        //Cada 2 segundos se crea un archivo. Si no cabe, termina la simulación
+        if(segundo % intervalo_creacion == 0){
+            if(!crear_archivo(segundo))
+              break;
+            imprimir_estado();
+        }
+        //Desde los 30 segundos, cada 5 se elimina un archivo y se simula un acceso
+        if(segundo >= inicio_eventos && segundo % intervalo_eventos == 0){
+            eliminar_archivo(segundo);
+            imprimir_estado();
+            acceder_archivo(segundo);
+        }
+        usleep(ms_por_segundo * 1000);
+        segundo++;
+    }
+    cout << "Se finaliza la simulación" << endl;
+    imprimir_estadisticas(segundo);
+    return 0;
+}
