@@ -23,7 +23,7 @@ Lo que se guarda para hacer el seguimiento:
 Compilar:
 
 ```
-g++ -Wall -Wextra -std=c++17 -o simulador simulador.cpp
+g++ -Wall -Wextra -std=c++17 -o simulador simulador.cpp -lpthread
 ```
 
 Ejecutar:
